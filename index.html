@@ -664,13 +664,21 @@
     }
   }
 
+  var lastSoft = 0;
   function softDrop(){
     if (state !== 'playing') return;
     if (!collide(current.mat, current.x, current.y + 1)){
       current.y++;
       // 2026-12-08：按主人要求，软降不再给分（只按消行计分）
+      // 2026-12-08 补：软降要有反馈——轻震一下 + 一声极短的"嗒"（60ms 内不重复，防手抖连震）
+      var nowMs = performance.now();
+      if (nowMs - lastSoft > 60){
+        lastSoft = nowMs;
+        buzz(6);
+        if (AC) tone(240, 0.02, 'square', 0.05);
+      }
     } else {
-      // 2026-12-08：撞到底不立即锁定，交给锁定延迟计时器
+      // 撞到底不立即锁定，交给锁定延迟计时器
       touchGround();
     }
     dropAcc = 0;
