@@ -1,0 +1,989 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#ffe9ef">
+<title>小熊方块屋</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{
+    height:100%;margin:0;padding:0;overflow:hidden;
+    overscroll-behavior:none;touch-action:none;
+    user-select:none;-webkit-user-select:none;
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+  }
+  body{
+    background:linear-gradient(165deg,#fff2f5 0%,#f2f7ff 46%,#fff8ec 100%);
+    color:#5a4a4a;
+  }
+  /* 背景装饰 */
+  .deco{position:fixed;inset:0;pointer-events:none;overflow:hidden;}
+  .deco i{
+    position:absolute;display:block;border-radius:50%;
+    background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.9),rgba(255,214,226,.55));
+    filter:blur(.2px);
+  }
+  .d1{width:180px;height:180px;left:-60px;top:-40px;}
+  .d2{width:120px;height:120px;right:-40px;top:80px;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.9),rgba(205,232,255,.6));}
+  .d3{width:150px;height:150px;left:-50px;bottom:60px;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.85),rgba(255,236,197,.6));}
+
+  .stage{
+    position:relative;z-index:1;
+    height:100vh;height:100dvh;
+    max-width:520px;margin:0 auto;
+    display:flex;flex-direction:column;
+    padding:calc(8px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom));
+    gap:8px;
+  }
+
+  /* 顶栏 */
+  .topbar{flex:none;display:flex;align-items:center;gap:8px;}
+  .bubble{
+    flex:1;min-width:0;display:flex;align-items:center;gap:6px;
+    background:rgba(255,255,255,.86);
+    border:2px solid #fff;
+    border-radius:16px;padding:6px 10px;
+    box-shadow:0 4px 12px rgba(226,168,180,.22);
+  }
+  .bear{font-size:17px;line-height:1;flex:none;}
+  .bubble-text{
+    font-size:12.5px;color:#8a6b6b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .stats{display:flex;gap:6px;flex:none;}
+  .stat{
+    min-width:52px;padding:4px 8px;border-radius:13px;
+    background:rgba(255,255,255,.92);
+    box-shadow:0 3px 9px rgba(200,170,180,.2);
+    display:flex;flex-direction:column;align-items:center;line-height:1.15;
+  }
+  .stat .k{font-size:9px;color:#b7a2a2;letter-spacing:.5px;}
+  .stat .v{font-size:14px;font-weight:800;color:#ff8fa8;font-variant-numeric:tabular-nums;}
+
+  /* 棋盘区 */
+  .board-row{flex:1;min-height:0;display:flex;gap:9px;}
+  .board-wrap{flex:1;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;}
+  .board-frame{position:relative;border-radius:18px;box-shadow:0 10px 26px rgba(212,166,180,.28);}
+  #board{
+    display:block;border-radius:18px;background:#fffdfb;
+    box-shadow:inset 0 0 0 3px #fff,inset 0 0 18px rgba(238,214,214,.5);
+  }
+
+  .side{
+    flex:none;width:62px;display:flex;flex-direction:column;gap:8px;align-items:stretch;
+  }
+  .card{
+    background:rgba(255,255,255,.92);border-radius:15px;padding:6px 4px 7px;
+    box-shadow:0 4px 12px rgba(210,175,185,.2);
+    display:flex;flex-direction:column;align-items:center;gap:4px;
+  }
+  .card-t{font-size:9.5px;color:#b7a2a2;letter-spacing:.5px;}
+  #next{display:block;border-radius:8px;background:rgba(255,246,248,.9);}
+  .lines{font-size:17px;font-weight:800;color:#8fc7ff;font-variant-numeric:tabular-nums;}
+  .icon-btn{
+    margin-top:auto;border:0;border-radius:15px;height:44px;
+    background:rgba(255,255,255,.92);color:#ffa8bb;font-size:17px;
+    box-shadow:0 4px 12px rgba(210,175,185,.22);
+    cursor:pointer;transition:transform .08s;
+  }
+  .icon-btn:active{transform:translateY(2px) scale(.97);}
+
+  /* 覆盖层 */
+  .overlay{
+    position:absolute;inset:0;border-radius:18px;
+    background:rgba(255,250,251,.82);
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+    display:flex;align-items:center;justify-content:center;
+    padding:16px;text-align:center;
+    transition:opacity .2s;
+  }
+  .overlay.hide{opacity:0;pointer-events:none;}
+  .panel{display:flex;flex-direction:column;align-items:center;gap:9px;width:100%;}
+  .panel .emoji{font-size:34px;line-height:1;}
+  .panel h1{margin:0;font-size:19px;color:#ff8fa8;letter-spacing:1px;}
+  .panel p{margin:0;font-size:11.5px;line-height:1.75;color:#a08a8a;}
+  .panel .big{font-size:26px;font-weight:900;color:#8fc7ff;font-variant-numeric:tabular-nums;}
+  .btn{
+    margin-top:2px;border:0;cursor:pointer;
+    padding:11px 30px;border-radius:26px;
+    font-size:14.5px;font-weight:800;color:#fff;letter-spacing:1px;
+    background:linear-gradient(180deg,#ffb3c4,#ff8ba5);
+    box-shadow:0 6px 0 #f07f99,0 10px 18px rgba(240,127,153,.32);
+    transition:transform .08s,box-shadow .08s;
+  }
+  .btn:active{transform:translateY(4px);box-shadow:0 2px 0 #f07f99,0 5px 12px rgba(240,127,153,.3);}
+
+  /* 控制键 */
+  .controls{flex:none;display:flex;gap:9px;}
+  .ctl{
+    flex:1;height:60px;border:0;border-radius:18px;cursor:pointer;
+    font-size:23px;color:#8d7272;line-height:1;
+    background:linear-gradient(180deg,#ffffff,#fdf1f4);
+    box-shadow:0 4px 0 #efdde2,0 8px 16px rgba(214,178,188,.24);
+    transition:transform .07s,box-shadow .07s;
+  }
+  .ctl:active{transform:translateY(3px);box-shadow:0 1px 0 #efdde2,0 4px 10px rgba(214,178,188,.22);}
+  .ctl.primary{
+    color:#fff;background:linear-gradient(180deg,#a9d6ff,#7cbcff);
+    box-shadow:0 4px 0 #6aa7ea,0 8px 16px rgba(120,180,240,.34);
+  }
+  .ctl.primary:active{box-shadow:0 1px 0 #6aa7ea,0 4px 10px rgba(120,180,240,.3);}
+
+  @media (max-height:640px){
+    .ctl{height:52px;font-size:20px;}
+    .bubble{padding:4px 8px;}
+  }
+</style>
+</head>
+<body>
+<div class="deco"><i class="d1"></i><i class="d2"></i><i class="d3"></i></div>
+
+<div class="stage">
+  <div class="topbar">
+    <div class="bubble">
+      <span class="bear">🐻</span>
+      <span class="bubble-text" id="bubbleText">加油呀，慢慢来～</span>
+    </div>
+    <div class="stats">
+      <div class="stat"><span class="k">分数</span><span class="v" id="score">0</span></div>
+      <div class="stat"><span class="k">等级</span><span class="v" id="level">1</span></div>
+    </div>
+  </div>
+
+  <div class="board-row">
+    <div class="board-wrap" id="boardWrap">
+      <div class="board-frame">
+        <canvas id="board"></canvas>
+        <div class="overlay" id="overlay">
+          <div class="panel" id="panel"></div>
+        </div>
+      </div>
+    </div>
+    <aside class="side">
+      <div class="card">
+        <span class="card-t">下一个</span>
+        <canvas id="next"></canvas>
+      </div>
+      <div class="card">
+        <span class="card-t">消行</span>
+        <span class="lines" id="lines">0</span>
+      </div>
+      <button class="icon-btn" id="pauseBtn" aria-label="暂停">⏸</button>
+    </aside>
+  </div>
+
+  <div class="controls">
+    <button class="ctl" id="btnLeft" aria-label="左移">◀</button>
+    <button class="ctl" id="btnRotate" aria-label="旋转">⟳</button>
+    <button class="ctl" id="btnRight" aria-label="右移">▶</button>
+    <button class="ctl primary" id="btnDrop" aria-label="落下">⤓</button>
+  </div>
+</div>
+
+
+
+<script>
+(function(){
+  'use strict';
+
+  /* ===== 常量 ===== */
+  var COLS = 10, ROWS = 20;
+  var SHAPES = {
+    I: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+    J: [[1,0,0],[1,1,1],[0,0,0]],
+    L: [[0,0,1],[1,1,1],[0,0,0]],
+    O: [[1,1],[1,1]],
+    S: [[0,1,1],[1,1,0],[0,0,0]],
+    T: [[0,1,0],[1,1,1],[0,0,0]],
+    Z: [[1,1,0],[0,1,1],[0,0,0]]
+  };
+  var COLORS = {
+    I:'#8ec8ff', J:'#a6b9ff', L:'#ffb884',
+    O:'#ffd97a', S:'#93e3b0', T:'#c7a9ff', Z:'#ff9aad'
+  };
+  var SCORE_TABLE = [0, 100, 300, 500, 800];
+
+  /* ===== DOM ===== */
+  var boardCanvas = document.getElementById('board');
+  var ctx = boardCanvas.getContext('2d');
+  var nextCanvas = document.getElementById('next');
+  var nctx = nextCanvas.getContext('2d');
+  var boardWrap = document.getElementById('boardWrap');
+  var overlay = document.getElementById('overlay');
+  var panel = document.getElementById('panel');
+  var elScore = document.getElementById('score');
+  var elLevel = document.getElementById('level');
+  var elLines = document.getElementById('lines');
+  var bubbleText = document.getElementById('bubbleText');
+  var pauseBtn = document.getElementById('pauseBtn');
+
+  /* ===== 状态 ===== */
+  var board, current, nextType, bag = [];
+  var cellSize = 16, nextCell = 12;
+  var state = 'ready';       // ready | playing | paused | clearing | over
+  var score = 0, lines = 0, level = 1;
+  var dropAcc = 0, dropInterval = 780;
+  var clearInfo = { rows: [], timer: 0 };
+  var best = 0;
+  try { best = parseInt(localStorage.getItem('bear_tetris_best') || '0', 10) || 0; } catch(e){ best = 0; }
+
+  var PRAISE = ['好耶！', '这手漂亮～', '太厉害啦', '小熊给你鼓掌 👏', '继续冲鸭！', '手感来了！'];
+  var IDLE = ['加油呀，慢慢来～', '别慌，稳住节奏', '想好再落，不着急', '你比小熊厉害多了'];
+
+  /* ===== 工具 ===== */
+  function roundRect(c, x, y, w, h, r){
+    if (w < 0) w = 0; if (h < 0) h = 0;
+    r = Math.min(r, w/2, h/2);
+    c.beginPath();
+    c.moveTo(x+r, y);
+    c.arcTo(x+w, y, x+w, y+h, r);
+    c.arcTo(x+w, y+h, x, y+h, r);
+    c.arcTo(x, y+h, x, y, r);
+    c.arcTo(x, y, x+w, y, r);
+    c.closePath();
+  }
+
+  function newBoard(){
+    var b = [], y, x;
+    for (y = 0; y < ROWS; y++){
+      var row = [];
+      for (x = 0; x < COLS; x++) row.push(null);
+      b.push(row);
+    }
+    return b;
+  }
+
+  function randType(){
+    if (!bag.length){
+      var keys = ['I','J','L','O','S','T','Z'], i, j, t;
+      for (i = keys.length - 1; i > 0; i--){
+        j = Math.floor(Math.random() * (i + 1));
+        t = keys[i]; keys[i] = keys[j]; keys[j] = t;
+      }
+      bag = keys;
+    }
+    return bag.pop();
+  }
+
+  function createPiece(type){
+    var base = SHAPES[type], mat = [], i;
+    for (i = 0; i < base.length; i++) mat.push(base[i].slice());
+    return {
+      type: type,
+      mat: mat,
+      x: Math.floor((COLS - mat.length) / 2),
+      y: 0
+    };
+  }
+
+  function rotateCW(mat){
+    var n = mat.length, res = [], i, j;
+    for (i = 0; i < n; i++){
+      var row = [];
+      for (j = 0; j < n; j++) row.push(mat[n - 1 - j][i]);
+      res.push(row);
+    }
+    return res;
+  }
+
+  function collide(mat, px, py){
+    var i, j, x, y;
+    for (i = 0; i < mat.length; i++){
+      for (j = 0; j < mat[i].length; j++){
+        if (!mat[i][j]) continue;
+        x = px + j; y = py + i;
+        if (x < 0 || x >= COLS || y >= ROWS) return true;
+        if (y >= 0 && board[y][x]) return true;
+      }
+    }
+    return false;
+  }
+
+  /* ===== 绘制 ===== */
+  function drawBlock(c, x, y, size, color, alpha){
+    var pad = Math.max(1, size * 0.055);
+    var r = Math.max(2, size * 0.26);
+    c.globalAlpha = alpha === undefined ? 1 : alpha;
+    c.fillStyle = color;
+    roundRect(c, x + pad, y + pad, size - pad * 2, size - pad * 2, r);
+    c.fill();
+    // 顶部高光
+    c.fillStyle = 'rgba(255,255,255,.42)';
+    roundRect(c, x + pad * 2.2, y + pad * 2.2, size - pad * 4.4, (size - pad * 4.4) * 0.34, r * 0.6);
+    c.fill();
+    c.globalAlpha = 1;
+  }
+
+  function ghostY(){
+    var y = current.y;
+    while (!collide(current.mat, current.x, y + 1)) y++;
+    return y;
+  }
+
+  function draw(){
+    var cs = cellSize, w = cs * COLS, h = cs * ROWS;
+    ctx.clearRect(0, 0, w, h);
+
+    // 网格
+    ctx.strokeStyle = 'rgba(198,172,168,.15)';
+    ctx.lineWidth = 1;
+    var x, y;
+    for (x = 1; x < COLS; x++){
+      ctx.beginPath(); ctx.moveTo(x * cs + .5, 0); ctx.lineTo(x * cs + .5, h); ctx.stroke();
+    }
+    for (y = 1; y < ROWS; y++){
+      ctx.beginPath(); ctx.moveTo(0, y * cs + .5); ctx.lineTo(w, y * cs + .5); ctx.stroke();
+    }
+
+    // 已固定方块
+    for (y = 0; y < ROWS; y++){
+      for (x = 0; x < COLS; x++){
+        if (board[y][x]) drawBlock(ctx, x * cs, y * cs, cs, COLORS[board[y][x]]);
+      }
+    }
+
+    // 幽灵落点
+    if (current && (state === 'playing' || state === 'paused')){
+      var gy = ghostY();
+      if (gy > current.y){
+        var i, j;
+        for (i = 0; i < current.mat.length; i++){
+          for (j = 0; j < current.mat[i].length; j++){
+            if (current.mat[i][j]) drawBlock(ctx, (current.x + j) * cs, (gy + i) * cs, cs, COLORS[current.type], 0.2);
+          }
+        }
+      }
+      // 当前方块
+      for (i = 0; i < current.mat.length; i++){
+        for (j = 0; j < current.mat[i].length; j++){
+          if (current.mat[i][j] && current.y + i >= 0){
+            drawBlock(ctx, (current.x + j) * cs, (current.y + i) * cs, cs, COLORS[current.type]);
+          }
+        }
+      }
+    }
+
+    // 消行闪光
+    if (state === 'clearing'){
+      var a = Math.max(0, clearInfo.timer / 220);
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.15 + a * 0.7) + ')';
+      for (var k = 0; k < clearInfo.rows.length; k++){
+        var row = clearInfo.rows[k];
+        roundRect(ctx, 2, row * cs + 1, w - 4, cs - 2, cs * 0.28);
+        ctx.fill();
+      }
+    }
+    drawParts();
+
+    // 全屏白闪（消行瞬间）
+    if (performance.now() < flashUntil){
+      ctx.globalAlpha = flashAlpha;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function drawNextPreview(){
+    var cs = nextCell, w = cs * 4, h = cs * 4;
+    nctx.clearRect(0, 0, w, h);
+    var base = SHAPES[nextType];
+    // 计算包围盒，居中
+    var minI = 9, maxI = -1, minJ = 9, maxJ = -1, i, j;
+    for (i = 0; i < base.length; i++){
+      for (j = 0; j < base[i].length; j++){
+        if (base[i][j]){
+          if (i < minI) minI = i;
+          if (i > maxI) maxI = i;
+          if (j < minJ) minJ = j;
+          if (j > maxJ) maxJ = j;
+        }
+      }
+    }
+    var pw = (maxJ - minJ + 1) * cs, ph = (maxI - minI + 1) * cs;
+    var ox = (w - pw) / 2, oy = (h - ph) / 2;
+    for (i = minI; i <= maxI; i++){
+      for (j = minJ; j <= maxJ; j++){
+        if (base[i][j]){
+          drawBlock(nctx, ox + (j - minJ) * cs, oy + (i - minI) * cs, cs, COLORS[nextType]);
+        }
+      }
+    }
+  }
+
+  /* ===== 布局 ===== */
+  function resize(){
+    var wrapW = boardWrap.clientWidth;
+    var wrapH = boardWrap.clientHeight;
+    if (!wrapW || !wrapH) return;
+    var cs = Math.floor(Math.min((wrapW - 2) / COLS, (wrapH - 2) / ROWS));
+    if (cs < 6) cs = 6;
+    cellSize = cs;
+    var w = cs * COLS, h = cs * ROWS;
+    var dpr = Math.min(window.devicePixelRatio || 1, 3);
+    boardCanvas.style.width = w + 'px';
+    boardCanvas.style.height = h + 'px';
+    boardCanvas.width = Math.round(w * dpr);
+    boardCanvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    nextCell = Math.max(8, Math.floor(cs * 0.62));
+    var nw = nextCell * 4;
+    nextCanvas.style.width = nw + 'px';
+    nextCanvas.style.height = nw + 'px';
+    nextCanvas.width = Math.round(nw * dpr);
+    nextCanvas.height = Math.round(nw * dpr);
+    nctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    draw();
+    if (nextType) drawNextPreview();
+  }
+
+  /* ===== HUD ===== */
+  function updateHUD(){
+    elScore.textContent = score;
+    elLevel.textContent = level;
+    elLines.textContent = lines;
+  }
+
+  function say(text){
+    bubbleText.textContent = text;
+  }
+
+  /* ===== 覆盖层 ===== */
+  function showPanel(html){
+    panel.innerHTML = html;
+    overlay.classList.remove('hide');
+  }
+  function hidePanel(){
+    overlay.classList.add('hide');
+  }
+
+  function showReady(){
+    showPanel(
+      '<span class="emoji">🐻</span>' +
+      '<h1>小熊方块屋</h1>' +
+      '<p>左右滑动移动 · 轻点旋转 · 下滑加速<br>也可以用下方的四个按钮</p>' +
+      '<button class="btn" id="startBtn">开始游戏</button>'
+    );
+    document.getElementById('startBtn').addEventListener('click', startGame);
+  }
+
+  function showPaused(){
+    showPanel(
+      '<span class="emoji">☕</span>' +
+      '<h1>休息一下</h1>' +
+      '<p>当前分数 <b>' + score + '</b></p>' +
+      '<button class="btn" id="resumeBtn">继续</button>'
+    );
+    document.getElementById('resumeBtn').addEventListener('click', resumeGame);
+  }
+
+  function showOver(){
+    showPanel(
+      '<span class="emoji">🎈</span>' +
+      '<h1>游戏结束</h1>' +
+      '<span class="big">' + score + '</span>' +
+      '<p>最高分 ' + best + ' · 消行 ' + lines + '</p>' +
+      '<button class="btn" id="againBtn">再来一局</button>'
+    );
+    document.getElementById('againBtn').addEventListener('click', startGame);
+  }
+
+  /* ===== 游戏流程 ===== */
+  function startGame(){
+    board = newBoard();
+    score = 0; lines = 0; level = 1;
+    dropAcc = 0; dropInterval = 780;
+    bag = [];
+    nextType = randType();
+    state = 'playing';
+    spawn();
+    updateHUD();
+    try { audioInit(); bgmStart(); } catch (e) {}
+    hidePanel();
+    say('开始啦，加油！');
+    pauseBtn.textContent = '⏸';
+  }
+
+  function pauseGame(){
+    bgmStop();
+    if (state !== 'playing') return;
+    state = 'paused';
+    showPaused();
+    say('先歇会儿～');
+    pauseBtn.textContent = '▶';
+  }
+
+  function resumeGame(){
+    try { bgmStart(); } catch (e) {}
+    if (state !== 'paused') return;
+    state = 'playing';
+    hidePanel();
+    pauseBtn.textContent = '⏸';
+  }
+
+  function gameOver(){
+    sfx('over');
+    bgmStop();
+    state = 'over';
+    if (score > best){
+      best = score;
+      try { localStorage.setItem('bear_tetris_best', String(best)); } catch(e){}
+    }
+    say('辛苦啦，再来一局？');
+    showOver();
+  }
+
+  function spawn(){
+    current = createPiece(nextType);
+    nextType = randType();
+    drawNextPreview();
+    if (collide(current.mat, current.x, current.y)){
+      gameOver();
+    }
+  }
+
+  function lock(){
+    var i, j;
+    for (i = 0; i < current.mat.length; i++){
+      for (j = 0; j < current.mat[i].length; j++){
+        if (current.mat[i][j]){
+          var y = current.y + i, x = current.x + j;
+          if (y >= 0) board[y][x] = current.type;
+        }
+      }
+    }
+    // 找满行
+    var full = [];
+    for (i = 0; i < ROWS; i++){
+      var ok = true;
+      for (j = 0; j < COLS; j++){ if (!board[i][j]){ ok = false; break; } }
+      if (ok) full.push(i);
+    }
+    if (full.length){
+      score += SCORE_TABLE[full.length] * level;
+      updateHUD();
+      clearInfo.rows = full;
+      clearInfo.timer = 220;
+      clearInfo.count = full.length;
+      state = 'clearing';
+      sfx('clear', full.length);
+      buzz([26, 34, 60]);
+      stopUntil = performance.now() + 90;          // 顿帧（90ms，更沉）
+      flashUntil = performance.now() + 70; flashAlpha = 0.55;   // 全屏白闪
+      for (var fi = 0; fi < full.length; fi++){
+        burst(full[fi], 16, COLORS[Object.keys(COLORS)[fi % Object.keys(COLORS).length]]);
+      }
+      shake(4, 150);
+      say(PRAISE[Math.floor(Math.random() * PRAISE.length)]);
+    } else {
+      spawn();
+    }
+    grounded = false; lockTimer = 0; lockResets = 0;
+  }
+
+  function finishClear(){
+    var keep = [], i, n = clearInfo.count;
+    for (i = 0; i < ROWS; i++){
+      if (clearInfo.rows.indexOf(i) === -1) keep.push(board[i]);
+    }
+    while (keep.length < ROWS){
+      var row = [];
+      for (i = 0; i < COLS; i++) row.push(null);
+      keep.unshift(row);
+    }
+    board = keep;
+    lines += n;
+    var newLevel = 1 + Math.floor(lines / 10);
+    if (newLevel > level){
+      level = newLevel;
+      say('升级啦！LEVEL ' + level);
+    }
+    dropInterval = speedOf(level);
+    clearInfo.rows = [];
+    state = 'playing';
+    updateHUD();
+    spawn();
+  }
+
+  function speedOf(lv){
+    return Math.max(95, 780 - (lv - 1) * 68);
+  }
+
+  /* ===== 操作 ===== */
+  function move(dx){
+    if (state !== 'playing') return;
+    if (!collide(current.mat, current.x + dx, current.y)){
+      current.x += dx;
+      buzz(6);
+      sfx('move');
+      resetLock();
+    }
+  }
+
+  function rotate(){
+    if (state !== 'playing') return;
+    var m = rotateCW(current.mat);
+    // 2026-12-08：加上 SRS 风格的踢点——先试原地，再左右让位，最后向上顶一格（地板踢）
+    var kicks = [[0,0], [-1,0], [1,0], [-2,0], [2,0], [0,-1], [-1,-1], [1,-1]], k;
+    for (k = 0; k < kicks.length; k++){
+      var nx = current.x + kicks[k][0], ny = current.y + kicks[k][1];
+      if (ny < 0) continue;
+      if (!collide(m, nx, ny)){
+        current.mat = m;
+        current.x = nx; current.y = ny;
+        buzz(10);
+        sfx('rotate');
+        resetLock();
+        return;
+      }
+    }
+  }
+
+  /* 2026-12-08 手感改造：落地不再立刻锁定，改为 0.5 秒锁定延迟（移动/旋转可重置，最多 15 次） */
+  var lockTimer = 0, lockResets = 0, grounded = false;
+
+  function touchGround(){
+    // 记录"落地"状态；真正的锁定交给主循环的计时器
+    grounded = true;
+  }
+
+  function resetLock(){
+    if (grounded && lockResets < 15){ lockTimer = 0; lockResets++; }
+  }
+
+  function stepDown(){
+    if (state !== 'playing') return;
+    if (!collide(current.mat, current.x, current.y + 1)){
+      current.y++;
+      grounded = false;
+      lockTimer = 0;
+    } else {
+      touchGround();
+    }
+  }
+
+  function softDrop(){
+    if (state !== 'playing') return;
+    if (!collide(current.mat, current.x, current.y + 1)){
+      current.y++;
+      // 2026-12-08：按主人要求，软降不再给分（只按消行计分）
+    } else {
+      // 2026-12-08：撞到底不立即锁定，交给锁定延迟计时器
+      touchGround();
+    }
+    dropAcc = 0;
+  }
+
+  function hardDrop(){
+    if (state !== 'playing') return;
+    var n = 0;
+    while (!collide(current.mat, current.x, current.y + 1)){
+      current.y++; n++;
+    }
+    // 2026-12-08：硬降不再给分，只按消行计分
+    updateHUD();
+    buzz(18);
+    sfx('drop', n);
+    shake(2, 90);
+    lock();
+    dropAcc = 0;
+  }
+
+  function buzz(ms){
+    if (navigator.vibrate){ try { navigator.vibrate(ms); } catch(e){} }
+  }
+
+  /* ===== 声音（2026-12-08 加）：WebAudio 现场合成，不加载音频文件 =====
+     手机浏览器必须等用户第一次点击才能出声，所以在第一次触摸时 resume。 */
+  var AC = null, master = null;
+  function audioInit(){
+    if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    AC = new Ctx();
+    master = AC.createGain();
+    master.gain.value = 0.28;          // 手机外放别太冲
+    master.connect(AC.destination);
+    // 建完立刻尝试恢复（真手指点击时会成功；合成事件会被浏览器拒绝，无妨）
+    try { if (AC.state === 'suspended') AC.resume(); } catch (e) {}
+  }
+  function tone(freq, dur, type, gain, when){
+    if (!AC) return;
+    var t0 = (when || AC.currentTime);
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(gain == null ? 0.5 : gain, t0);
+    g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+    o.connect(g); g.connect(master);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function noise(dur, gain, hp){
+    if (!AC) return;
+    var len = Math.max(1, Math.floor(AC.sampleRate * dur));
+    var buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    var src = AC.createBufferSource(); src.buffer = buf;
+    var f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp || 1200;
+    var g = AC.createGain(); g.gain.value = gain == null ? 0.25 : gain;
+    src.connect(f); f.connect(g); g.connect(master);
+    src.start();
+  }
+  /* ===== BGM（2026-12-08 加）：四个和弦循环 + 高音琶音，密度低、音量小 ===== */
+  var bgmOn = true, bgmStep = 0, bgmTimer = null;
+  // 明亮一点：C - F - G - Am，每拍一下，高音走大调分解
+  var BGM_BASS = [130.81, 174.61, 196.00, 220.00];        // C3 F3 G3 A3
+  var BGM_ARP = [523.25, 587.33, 659.25, 783.99, 880.00, 783.99, 659.25, 587.33];
+  function bgmTick(){
+    if (!AC || !bgmOn) return;
+    var t = AC.currentTime;
+    var bass = BGM_BASS[Math.floor(bgmStep / 8) % 4];
+    var arp = BGM_ARP[bgmStep % 8];
+    tone(bass, 0.20, 'triangle', 0.13, t);                // 低音，每拍，短促一点更跳
+    tone(arp, 0.10, 'square', 0.035, t + 0.01);           // 高音，方波更像八位机
+    if (bgmStep % 4 === 0) tone(bass * 2, 0.08, 'sine', 0.06, t);  // 每两拍一个高八度点缀
+    bgmStep++;
+  }
+  function bgmStart(){
+    if (bgmTimer || !AC) return;
+    bgmStop();
+    bgmStep = 0;
+    bgmTimer = setInterval(bgmTick, 220);                 // 2026-12-08：加快到 0.22 秒一拍，更跳
+  }
+  function bgmStop(){
+    if (bgmTimer){ clearInterval(bgmTimer); bgmTimer = null; }
+  }
+
+  function sfx(kind, k){
+    if (!AC) return;
+    var t = AC.currentTime;
+    if (kind === 'move')      { tone(320, 0.03, 'square', 0.10); }
+    else if (kind === 'rotate'){ tone(520, 0.035, 'square', 0.12); }
+    else if (kind === 'drop')  { tone(78, 0.16, 'sine', 0.85); noise(0.05, 0.10, 900); }
+    else if (kind === 'clear') {
+      tone(55, 0.28, 'sine', 0.9);              // 55Hz 一下沉到底的重击
+      noise(0.18, 0.16, 400);                   // 低频噪声，像"塌"
+      var base = 523.25;                        // C5
+      var steps = Math.min(4, Math.max(1, k || 1));
+      for (var i = 0; i < steps; i++){
+        tone(base * Math.pow(2, i / 4), 0.16, 'triangle', 0.35, t + i * 0.045);
+      }
+      noise(0.12, 0.12, 2400);
+    }
+    else if (kind === 'over')  { tone(300, 0.5, 'sawtooth', 0.25); tone(220, 0.6, 'sine', 0.2, t + 0.12); }
+  }
+
+  /* ===== 震屏（2026-12-08 加）：只动 transform，不碰布局 ===== */
+  var shakeFx = 0, shakeUntil = 0, shakeAmp = 0;
+  var shakeTimerOn = false;
+
+  /* ===== 粒子（2026-12-08 加）：消行时炸开，提升打击感 ===== */
+  var parts = [];
+  function burst(row, count, colorBase){
+    var cs = cellSize, w = cs * COLS;
+    for (var i = 0; i < count; i++){
+      parts.push({
+        x: Math.random() * w,
+        y: row * cs + cs * 0.5,
+        vx: (Math.random() * 2 - 1) * 0.22,
+        vy: -Math.random() * 0.28 - 0.05,
+        life: 420 + Math.random() * 260,
+        age: 0,
+        r: 1.6 + Math.random() * 2.4,
+        c: colorBase || '#fff'
+      });
+    }
+  }
+  function updateParts(dt){
+    for (var i = parts.length - 1; i >= 0; i--){
+      var q = parts[i];
+      q.age += dt;
+      if (q.age >= q.life){ parts.splice(i, 1); continue; }
+      q.x += q.vx * dt; q.y += q.vy * dt;
+      q.vy += 0.0009 * dt;      // 一点重力
+    }
+  }
+  function drawParts(){
+    for (var i = 0; i < parts.length; i++){
+      var q = parts[i], a = 1 - q.age / q.life;
+      ctx.globalAlpha = Math.max(0, a);
+      ctx.fillStyle = q.c;
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, q.r * (0.6 + a * 0.7), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ===== 顿帧（hit-stop）：消行瞬间冻 70ms，这是最有效的"重" ===== */
+  var stopUntil = 0;
+  var flashUntil = 0, flashAlpha = 0;
+  function shake(amp, ms){
+    shakeAmp = amp || 2;
+    shakeUntil = Date.now() + (ms || 80);
+    if (!shakeTimerOn){ shakeTimerOn = true; shakeTick(); }
+  }
+  function shakeTick(){
+    if (!shakeUntil) return;
+    var now = Date.now();
+    if (now >= shakeUntil){ shakeUntil = 0; boardCanvas.style.transform = ''; return; }
+    var a = shakeAmp * (1 - (shakeUntil - now) / 100);
+    var dx = (Math.random() * 2 - 1) * a, dy = (Math.random() * 2 - 1) * a;
+    boardCanvas.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)';
+    requestAnimationFrame(shakeTick);
+  }
+
+  /* ===== 主循环 ===== */
+  var lastT = 0;
+  function loop(t){
+    requestAnimationFrame(loop);
+    if (!lastT) lastT = t;
+    var dt = t - lastT;
+    lastT = t;
+    if (dt > 100) dt = 100;
+
+    var frozen = performance.now() < stopUntil;
+    updateParts(dt);
+
+    if (state === 'playing' && !frozen){
+      dropAcc += dt;
+      if (dropAcc >= dropInterval){
+        dropAcc = 0;
+        stepDown();
+      }
+      // 2026-12-08：每帧判断"是否被托住"，一旦托住就开始 0.5 秒锁定计时
+      // （不能只在重力跳动的瞬间判断，否则落地后要等一整拍才开始计时）
+      if (collide(current.mat, current.x, current.y + 1)){
+        grounded = true;
+        lockTimer += dt;
+        if (lockTimer >= 500){
+          lockTimer = 0;
+          lockResets = 0;
+          lock();
+        }
+      } else {
+        grounded = false;
+        lockTimer = 0;
+      }
+    } else if (state === 'clearing'){
+      clearInfo.timer -= dt;
+      if (clearInfo.timer <= 0) finishClear();
+    }
+    draw();
+  }
+
+  /* ===== 手势 ===== */
+  var touchX = 0, touchY = 0, touchT = 0, moved = false;
+
+  boardCanvas.addEventListener('touchstart', function(e){
+    try { audioInit(); } catch (err) {}
+    if (state !== 'playing') return;
+    e.preventDefault();
+    var t = e.touches[0];
+    touchX = t.clientX; touchY = t.clientY; touchT = Date.now();
+    moved = false;
+  }, { passive: false });
+
+  boardCanvas.addEventListener('touchmove', function(e){
+    if (state !== 'playing') return;
+    e.preventDefault();
+    var t = e.touches[0];
+    var dx = t.clientX - touchX, dy = t.clientY - touchY;
+    var stepX = Math.max(16, cellSize * 0.85);
+    if (Math.abs(dx) >= stepX && Math.abs(dx) > Math.abs(dy)){
+      move(dx > 0 ? 1 : -1);
+      touchX = t.clientX; touchY = t.clientY; moved = true;
+    } else if (dy >= Math.max(22, cellSize * 1.2)){
+      softDrop();
+      touchX = t.clientX; touchY = t.clientY; moved = true;
+    }
+  }, { passive: false });
+
+  boardCanvas.addEventListener('touchend', function(e){
+    if (state !== 'playing') return;
+    var dt = Date.now() - touchT;
+    if (!moved && dt < 300) rotate();
+  });
+
+  /* ===== 按钮：支持长按连发 ===== */
+  function bindHold(el, fn, repeatMs, dashMs){
+    var timer = null, interval = null;
+    function start(e){
+      e.preventDefault();
+      try { audioInit(); } catch (e) {}       // 第一次触摸解锁音频
+      fn();
+      timer = setTimeout(function(){
+        interval = setInterval(fn, repeatMs || 70);
+      }, dashMs == null ? 240 : dashMs);
+    }
+    function end(){
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (interval) { clearInterval(interval); interval = null; }
+    }
+    el.addEventListener('touchstart', start, { passive: false });
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+    el.addEventListener('mousedown', start);
+    el.addEventListener('mouseup', end);
+    el.addEventListener('mouseleave', end);
+  }
+
+  // 2026-12-08：左右用 Guideline 手感——先等 167ms（DAS），之后每 33ms 移一格（ARR）
+  bindHold(document.getElementById('btnLeft'), function(){ move(-1); }, 33, 167);
+  bindHold(document.getElementById('btnRight'), function(){ move(1); }, 33, 167);
+  bindHold(document.getElementById('btnRotate'), rotate, 130);
+  bindHold(document.getElementById('btnDrop'), function(){ softDrop(); }, 55);
+
+  document.getElementById('btnDrop').addEventListener('dblclick', hardDrop);
+  // 长按落键 350ms 以上改为硬降
+  (function(){
+    var el = document.getElementById('btnDrop'), t1 = null;
+    el.addEventListener('touchstart', function(){
+      t1 = setTimeout(function(){ hardDrop(); }, 600);
+    }, { passive: true });
+    el.addEventListener('touchend', function(){ if (t1) clearTimeout(t1); });
+    el.addEventListener('touchcancel', function(){ if (t1) clearTimeout(t1); });
+  })();
+
+  pauseBtn.addEventListener('click', function(){
+    if (state === 'playing') pauseGame();
+    else if (state === 'paused') resumeGame();
+    else if (state === 'over') startGame();
+  });
+
+  document.addEventListener('keydown', function(e){
+    if (state !== 'playing') return;
+    if (e.key === 'ArrowLeft') move(-1);
+    else if (e.key === 'ArrowRight') move(1);
+    else if (e.key === 'ArrowUp') rotate();
+    else if (e.key === 'ArrowDown') softDrop();
+    else if (e.key === ' ') { e.preventDefault(); hardDrop(); }
+  });
+
+  /* ===== 初始化 ===== */
+  board = newBoard();
+  nextType = randType();
+  current = createPiece(nextType);
+  resize();
+  drawNextPreview();
+  updateHUD();
+  showReady();
+
+  if (window.ResizeObserver){
+    new ResizeObserver(function(){ resize(); }).observe(boardWrap);
+  }
+  window.addEventListener('resize', function(){ setTimeout(resize, 80); });
+  window.addEventListener('orientationchange', function(){ setTimeout(resize, 250); });
+
+  setInterval(function(){
+    if (state === 'playing' && Math.random() < 0.28){
+      say(IDLE[Math.floor(Math.random() * IDLE.length)]);
+    }
+  }, 9000);
+
+  requestAnimationFrame(loop);
+})();</script>
+</body>
+</html>
