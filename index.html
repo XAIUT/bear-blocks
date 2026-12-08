@@ -168,6 +168,7 @@
         <span class="card-t">消行</span>
         <span class="lines" id="lines">0</span>
       </div>
+      <button class="icon-btn" id="volBtn" aria-label="音量">🔉</button>
       <button class="icon-btn" id="pauseBtn" aria-label="暂停">⏸</button>
     </aside>
   </div>
@@ -705,19 +706,23 @@
 
   /* ===== 声音（2026-12-08 加）：WebAudio 现场合成，不加载音频文件 =====
      手机浏览器必须等用户第一次点击才能出声，所以在第一次触摸时 resume。 */
-  var AC = null, master = null;
+  var AC = null, master = null, bgmGain = null;
   function audioInit(){
     if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
     var Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     AC = new Ctx();
     master = AC.createGain();
-    master.gain.value = 0.28;          // 手机外放别太冲
+    master.gain.value = 0.34;          // 音效总线
     master.connect(AC.destination);
+    bgmGain = AC.createGain();
+    bgmGain.gain.value = VOL_LEVELS[volStep].bgm;   // BGM 单独一条线，可调
+    bgmGain.connect(AC.destination);
     // 建完立刻尝试恢复（真手指点击时会成功；合成事件会被浏览器拒绝，无妨）
     try { if (AC.state === 'suspended') AC.resume(); } catch (e) {}
+    try { applyVol(); } catch (e) {}
   }
-  function tone(freq, dur, type, gain, when){
+  function tone(freq, dur, type, gain, when, dest){
     if (!AC) return;
     var t0 = (when || AC.currentTime);
     var o = AC.createOscillator(), g = AC.createGain();
@@ -725,7 +730,7 @@
     o.frequency.setValueAtTime(freq, t0);
     g.gain.setValueAtTime(gain == null ? 0.5 : gain, t0);
     g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
-    o.connect(g); g.connect(master);
+    o.connect(g); g.connect(dest || master);
     o.start(t0); o.stop(t0 + dur + 0.02);
   }
   function noise(dur, gain, hp){
@@ -744,14 +749,40 @@
   // 明亮一点：C - F - G - Am，每拍一下，高音走大调分解
   var BGM_BASS = [130.81, 174.61, 196.00, 220.00];        // C3 F3 G3 A3
   var BGM_ARP = [523.25, 587.33, 659.25, 783.99, 880.00, 783.99, 659.25, 587.33];
+  /* ===== 音量（2026-12-08 加）：关 / 低 / 中 / 高 四档，记住上次 ===== */
+  var VOL_LEVELS = [
+    { bgm: 0.00, sfx: 0.34, label: '🔇' },
+    { bgm: 0.09, sfx: 0.34, label: '🔈' },
+    { bgm: 0.17, sfx: 0.34, label: '🔉' },
+    { bgm: 0.26, sfx: 0.34, label: '🔊' }
+  ];
+  var volStep = 2;
+  try {
+    var savedVol = localStorage.getItem('bear_vol');
+    if (savedVol !== null && VOL_LEVELS[Number(savedVol)]) volStep = Number(savedVol);
+  } catch (e) {}
+  function applyVol(){
+    var v = VOL_LEVELS[volStep];
+    if (bgmGain) bgmGain.gain.value = v.bgm;
+    if (master) master.gain.value = v.sfx;
+    var btn = document.getElementById('volBtn');
+    if (btn) btn.textContent = v.label;
+    try { localStorage.setItem('bear_vol', String(volStep)); } catch (e) {}
+  }
+  function cycleVol(){
+    volStep = (volStep + 1) % VOL_LEVELS.length;
+    applyVol();
+    if (AC) tone(660, 0.06, 'sine', 0.2);   // 点一下给个确认音
+  }
+
   function bgmTick(){
     if (!AC || !bgmOn) return;
     var t = AC.currentTime;
     var bass = BGM_BASS[Math.floor(bgmStep / 8) % 4];
     var arp = BGM_ARP[bgmStep % 8];
-    tone(bass, 0.20, 'triangle', 0.13, t);                // 低音，每拍，短促一点更跳
-    tone(arp, 0.10, 'square', 0.035, t + 0.01);           // 高音，方波更像八位机
-    if (bgmStep % 4 === 0) tone(bass * 2, 0.08, 'sine', 0.06, t);  // 每两拍一个高八度点缀
+    tone(bass, 0.26, 'triangle', 0.5, t, bgmGain);          // 低音，走 BGM 总线
+    tone(arp, 0.12, 'square', 0.16, t + 0.01, bgmGain);     // 高音，八位机味
+    if (bgmStep % 4 === 0) tone(bass * 2, 0.09, 'sine', 0.22, t, bgmGain);
     bgmStep++;
   }
   function bgmStart(){
@@ -939,6 +970,13 @@
   }
 
   // 2026-12-08：左右用 Guideline 手感——先等 167ms（DAS），之后每 33ms 移一格（ARR）
+  // 音量按钮（不参与长按连发）
+  (function(){
+    var vb = document.getElementById('volBtn');
+    if (!vb) return;
+    vb.addEventListener('click', function(e){ e.preventDefault(); try { audioInit(); } catch (err) {} cycleVol(); });
+  })();
+
   bindHold(document.getElementById('btnLeft'), function(){ move(-1); }, 33, 167);
   bindHold(document.getElementById('btnRight'), function(){ move(1); }, 33, 167);
   bindHold(document.getElementById('btnRotate'), rotate, 130);
